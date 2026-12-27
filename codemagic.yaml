@@ -1,0 +1,43 @@
+workflows:
+  ios-unsigned-ipa:
+    name: ADAM unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: true
+    scripts:
+      - name: Build unsigned Demo.app and package IPA
+        script: |
+          set -euxo pipefail
+          xcodebuild -version
+          rm -rf build Payload ADAM-unsigned.ipa
+          xcodebuild \
+            -project demo/Demo.xcodeproj \
+            -target Demo \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            ARCHS=arm64e \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -disable-sandbox' \
+            build
+          APP_PATH="$(find build -type d -name 'Demo.app' | head -n 1)"
+          test -n "$APP_PATH"
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry ADAM-unsigned.ipa Payload
+          ls -lh ADAM-unsigned.ipa
+          unzip -l ADAM-unsigned.ipa | head -n 50
+    artifacts:
+      - ADAM-unsigned.ipa

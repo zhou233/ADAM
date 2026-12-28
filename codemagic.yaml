@@ -1,6 +1,6 @@
 workflows:
   ios-unsigned-ipa:
-    name: ADAM unsigned IPA
+    name: ADAM unsigned IPA (iPhone Duo 24A94232)
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -13,11 +13,32 @@ workflows:
           include: true
           source: true
     scripts:
+      - name: Apply iPhone Duo 27.1 (24A94232) target support
+        script: |
+          set -euxo pipefail
+          # ADAM is built on Terminus, but does not yet include Terminus commit
+          # ba9dc37 ("Add iPhone Duo 27.1 (24A94232) target support").
+          # 24A94232 is the factory-preinstalled build; it shares the same
+          # xnu-13432.2.10~176 kernel / arm64e.x1 layout as 24A94425, so the
+          # patch mirrors the 24A94425 profile and downloads the 24A94425
+          # kernelcache for KASLR. Apply only the runtime files + profile JSON;
+          # skip Terminus readme/tests, which differ in ADAM.
+          curl -fsSL https://github.com/Mikasa-san/Terminus/commit/ba9dc37e80dc76dea7872f36a2bc87c37718dec2.patch -o /tmp/duo-24a94232.patch
+          git apply --verbose \
+            --include='demo/app/demo_target.m' \
+            --include='demo/app/remotecall/offsets_24a94425.h' \
+            --include='device_profiles/iphone19,4-24a94232.json' \
+            --include='sources/krw/krw.m' \
+            --include='sources/krw/target_profile.m' \
+            /tmp/duo-24a94232.patch
+          grep -n '24A94232' demo/app/demo_target.m demo/app/remotecall/offsets_24a94425.h sources/krw/krw.m sources/krw/target_profile.m
+          test -f 'device_profiles/iphone19,4-24a94232.json'
+          git diff --stat
       - name: Build unsigned Demo.app and package IPA
         script: |
           set -euxo pipefail
           xcodebuild -version
-          rm -rf build Payload ADAM-unsigned.ipa
+          rm -rf build Payload ADAM-Duo-24A94232-unsigned.ipa
           xcodebuild \
             -project demo/Demo.xcodeproj \
             -target Demo \
@@ -34,10 +55,10 @@ workflows:
             build
           APP_PATH="$(find build -type d -name 'Demo.app' | head -n 1)"
           test -n "$APP_PATH"
+          rm -rf Payload
           mkdir Payload
           cp -R "$APP_PATH" Payload/
-          zip -qry ADAM-unsigned.ipa Payload
-          ls -lh ADAM-unsigned.ipa
-          unzip -l ADAM-unsigned.ipa | head -n 50
+          ditto -c -k --sequesterRsrc --keepParent Payload ADAM-Duo-24A94232-unsigned.ipa
+          ls -lh ADAM-Duo-24A94232-unsigned.ipa
     artifacts:
-      - ADAM-unsigned.ipa
+      - ADAM-Duo-24A94232-unsigned.ipa
